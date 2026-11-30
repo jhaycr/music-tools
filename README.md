@@ -246,6 +246,20 @@ served (404 for any other). Spotify's need no login: the page a shared link open
 lists the songs. A private Spotify playlist, and the songs its owner hid, are not
 on that page, so nothing here can see them.
 
+And one write, for a tool that picks songs to download:
+
+```
+POST   /api/deemix/queue  {"tracks": [3135556, "https://www.deezer.com/track/916424"]}
+                          queue Deezer tracks in deemix: {"queued": [ids], "failed": [{"id", "error"}]}
+```
+
+It takes tracks only, as ids or `deezer.com/track/<id>` links (with or without a
+language part), at most `MT_MAX_QUEUE` a request; an album, playlist or anything
+else is refused whole (400). deemix's login is checked first (503 when it is
+broken), and a track deemix refuses is listed in `failed` while the rest still
+queue. If deemix's session fails to log in, which wipes its stored login, the
+last login that worked is put back in the same request, as `deemix follow` does.
+
 ## Settings
 
 | Variable | Default | |
@@ -255,7 +269,7 @@ on that page, so nothing here can see them.
 | `MT_DB` | `/config/music-tools.db` | state |
 | `MT_ARL_KEEP` | `/config/last-good-arl` | the last ARL that logged in, to restore a wiped login |
 | `MT_BITRATE` | deemix's own | e.g. `9` FLAC, `3` MP3 320 |
-| `MT_MAX_QUEUE` | `100` | releases queued per run |
+| `MT_MAX_QUEUE` | `100` | releases queued per run, and tracks per `/api/deemix/queue` request |
 | `MT_LIBRARY` | `/music` | the library, `<Category>/<Artist>/<Album>`: read by `artist search`, written by `links` |
 | `MT_LINKS_EXCLUDE` | none | categories `links` never shows or touches, comma-separated (another tool's output) |
 | `MT_WEB_HOST`, `MT_WEB_PORT` | `0.0.0.0`, `8000` | where `serve` listens |

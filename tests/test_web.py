@@ -49,8 +49,8 @@ class FakeTools(Tools):
 
     def deezer_account(self):
         if not self.logged_in:
-            from music_tools.web import PlaylistError
-            raise PlaylistError(503, "deemix's Deezer login is invalid; fix it under Deezer login first")
+            from music_tools.web import ApiError
+            raise ApiError(503, "deemix's Deezer login is invalid; fix it under Deezer login first")
 
         class Account:
             def playlists(self):
@@ -64,6 +64,13 @@ class FakeTools(Tools):
         from music_tools.spotify import playlist_id
         return {"id": playlist_id(ref), "title": "Glow", "owner": "me", "tracks": []}
 
+    def queue_tracks(self, ids):
+        if not self.logged_in:
+            from music_tools.web import ApiError
+            raise ApiError(503, "deemix's Deezer login is invalid; fix it under Deezer login first")
+        self.queued_tracks.append(ids)
+        return {"queued": ids, "failed": []}
+
     def favorite(self, ref):
         if ref != "7":
             raise ArtistError("names are not accepted")
@@ -75,6 +82,7 @@ class FakeTools(Tools):
 def web(cfg):
     tools = FakeTools(cfg)
     tools.favourited = []
+    tools.queued_tracks = []
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tools))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -202,3 +210,80 @@ def test_the_playlists_api_reads_only_the_accounts_own(web):
     web.tools.logged_in = False
     assert web("GET", "/api/deezer/playlists")[0] == 503
     web.tools.logged_in = True
+
+
+def test_the_queue_api_takes_deezer_tracks_and_nothing_else(web):
+    status, _, body = web("POST", "/api/deemix/queue", json_body={"tracks": [
+        3135556, "3135556", "https://www.deezer.com/track/916424", "https://www.deezer.com/en/track/72160317"]})
+    assert status == 200 and json.loads(body) == {"queued": [3135556, 916424, 72160317], "failed": []}
+    assert web.tools.queued_tracks == [[3135556, 916424, 72160317]], "a track named twice queues once"
+    for bad in ([], "3135556", None, ["https://www.deezer.com/album/302127"], ["https://www.deezer.com/playlist/1"],
+                ["https://www.deezer.com.example/track/1"], ["http://www.deezer.com/track/1"], ["12abc"],
+                [True], [0], [-4], [{"id": 1}], ["9" * 21], ["\u0661\u0662"]):
+        status, _, body = web("POST", "/api/deemix/queue", json_body={"tracks": bad})
+        assert status == 400 and json.loads(body)["error"], bad
+    assert web("POST", "/api/deemix/queue", json_body={"tracks": list(range(1, 102))})[0] == 400, "over MT_MAX_QUEUE"
+    assert web.tools.queued_tracks == [[3135556, 916424, 72160317]], "nothing refused reached deemix"
+    status, _, body = web("POST", "/api/deemix/queue", json_body={"tracks": [1]},
+                          headers={"Origin": "https://elsewhere.example"})
+    assert status == 403 and json.loads(body)["error"]
+    web.tools.logged_in = False
+    assert web("POST", "/api/deemix/queue", json_body={"tracks": [1]})[0] == 503
+    web.tools.logged_in = True
+    status, _, body = web("POST", "/api/nothing-here", json_body={})
+    assert status == 404 and json.loads(body)["error"]
+
+
+def test_queueing_goes_on_past_a_refused_track_and_mends_a_wiped_login(cfg, monkeypatch):
+    import music_tools.arl as arl
+    import music_tools.web as web_mod
+    from music_tools.deemix import DeemixError
+    from music_tools.web import ApiError
+    seen = {"queued": [], "ensure": 0}
+
+    class FakeDeemix:
+        def __init__(self, url, http=None, arl=None):
+            self.login_failed = None
+
+        def queue(self, url, bitrate=None):
+            if self.login_failed:
+                raise self.login_failed
+            if url.endswith("/2"):
+                raise DeemixError("deemix would not queue it: notAvailable")
+            if url.endswith("/9"):
+                self.login_failed = DeemixError("deemix did not log in (status 0)")
+                raise self.login_failed
+            seen["queued"].append((url, bitrate))
+
+    def ensure(c, http=None, log=print):
+        seen["ensure"] += 1
+        return object(), "restored"
+
+    monkeypatch.setattr(arl, "check", lambda c, http=None: ("valid", object()))
+    monkeypatch.setattr(arl, "ensure", ensure)
+    monkeypatch.setattr(web_mod, "Deemix", FakeDeemix)
+
+    out = Tools(cfg).queue_tracks([1, 2, 3])
+    assert out == {"queued": [1, 3], "failed": [{"id": 2, "error": "deemix would not queue it: notAvailable"}]}
+    assert seen["queued"][0] == ("https://www.deezer.com/track/1", None) and seen["ensure"] == 0
+
+    out = Tools(cfg).queue_tracks([9, 4])
+    assert out["queued"] == [] and [f["id"] for f in out["failed"]] == [9, 4]
+    assert seen["ensure"] == 1, "deemix's wiped login is put back in the same request"
+
+    from music_tools.http import HttpError
+
+    class DownDeemix(FakeDeemix):
+        def queue(self, url, bitrate=None):
+            seen["queued"].append((url, bitrate))
+            raise HttpError("deemix: ConnectionRefusedError")
+    monkeypatch.setattr(web_mod, "Deemix", DownDeemix)
+    before = len(seen["queued"])
+    out = Tools(cfg).queue_tracks([5, 6, 7])
+    assert out["queued"] == [] and [f["id"] for f in out["failed"]] == [5, 6, 7]
+    assert len(seen["queued"]) == before + 1, "a deemix that doesn't answer is asked once, not once a track"
+
+    monkeypatch.setattr(arl, "check", lambda c, http=None: ("invalid", None))
+    with pytest.raises(ApiError) as refused:
+        Tools(cfg).queue_tracks([1])
+    assert refused.value.status == 503

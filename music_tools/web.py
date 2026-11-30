@@ -14,11 +14,17 @@ Plain HTML forms that POST and redirect back; a JSON twin for links:
   DELETE /api/links?link=<path>           remove a link
   GET    /healthz
 
-and read-only JSON of the playlists to copy, for whatever builds playlists here:
+read-only JSON of the playlists to copy, for whatever builds playlists here:
 
   GET    /api/deezer/playlists            the Deezer account's own playlists: id, title, songs
   GET    /api/deezer/playlists/<id>       one of them, its songs in order
   GET    /api/spotify/playlists/<id>      a PUBLIC Spotify playlist, by id or share link's id
+
+and one write, for whatever picks songs to download:
+
+  POST   /api/deemix/queue  {"tracks": [<id> | "https://www.deezer.com/track/<id>", ...]}
+                                          queue Deezer tracks (tracks only, at most MT_MAX_QUEUE)
+                                          in deemix: {"queued": [ids], "failed": [{"id", "error"}]}
 
 No sign-in of its own: run it behind one (Authentik, a VPN). A POST or DELETE
 whose Origin names another site is refused, so another page can't drive it.
@@ -27,16 +33,19 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .artists import ArtistError, MusicBrainz, resolve, search as artist_search
+from . import log
 from .config import Config
+from .deemix import Deemix, DeemixError, stored_arl
 from .deezer import Catalogue, DeezerError
 from .follow import add_favorite
-from .http import HttpError
+from .http import Http, HttpError
 from .links import Library, LinkError
 from .spotify import SpotifyError, public_playlist
 from .store import Store
@@ -88,10 +97,35 @@ def _local(back: str) -> str:
     return back
 
 
-class PlaylistError(Exception):
+class ApiError(Exception):
+    """A JSON API refusal: its HTTP status and the reason."""
+
     def __init__(self, status: int, msg: str):
         super().__init__(msg)
         self.status = status
+
+
+# A Deezer track link as the site and the app share it, with or without a language part.
+TRACK_LINK = re.compile(r"https://(?:www\.)?deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?track/(\d{1,20})")
+
+
+def track_ids(raw, limit: int) -> list[int]:
+    """Deezer track ids, in order and once each, from ids or track links. Anything else
+    (an album, a playlist, another site) is refused whole, naming the first bad one."""
+    if not isinstance(raw, list) or not raw:
+        raise ApiError(400, 'send {"tracks": [Deezer track ids or https://www.deezer.com/track/<id> links]}')
+    if len(raw) > limit:
+        raise ApiError(400, f"at most {limit} tracks a request (MT_MAX_QUEUE)")
+    out: list[int] = []
+    for item in raw:
+        text = str(item).strip() if isinstance(item, (int, str)) and not isinstance(item, bool) else ""
+        link = TRACK_LINK.fullmatch(text)
+        digits = link.group(1) if link else text
+        if not (digits.isascii() and digits.isdigit() and len(digits) <= 20 and int(digits) > 0):
+            raise ApiError(400, f"not a Deezer track id or track link: {str(item)[:80]!r}")
+        if int(digits) not in out:
+            out.append(int(digits))
+    return out
 
 
 class Tools:
@@ -137,7 +171,7 @@ class Tools:
         from .arl import check
         state, account = check(self.cfg)
         if not account:
-            raise PlaylistError(503, f"deemix's Deezer login is {state}; fix it under Deezer login first")
+            raise ApiError(503, f"deemix's Deezer login is {state}; fix it under Deezer login first")
         return account
 
     def deezer_playlists(self) -> list[dict]:
@@ -147,11 +181,41 @@ class Tools:
         account = self.deezer_account()
         own = {p["id"]: p for p in account.playlists()}
         if playlist_id not in own:
-            raise PlaylistError(404, "not one of this Deezer account's playlists")
+            raise ApiError(404, "not one of this Deezer account's playlists")
         return {**own[playlist_id], "tracks": account.playlist_songs(playlist_id)}
 
     def spotify_playlist(self, ref: str) -> dict:
         return public_playlist(ref)
+
+    def queue_tracks(self, ids: list[int]) -> dict:
+        """Queue Deezer tracks in deemix, one at a time: a track deemix refuses is reported and
+        the rest still queue. Downloads land wherever deemix's own settings say."""
+        from .arl import LoginError, check, ensure
+        state, account = check(self.cfg)
+        if not account:
+            raise ApiError(503, f"deemix's Deezer login is {state}; fix it under Deezer login first")
+        # The stored ARL has just logged in to Deezer (check), so it is safe to hand deemix.
+        deemix = Deemix(self.cfg.deemix_url, Http(timeout=120), arl=stored_arl(self.cfg.login_file))
+        queued, failed = [], []
+        for n, tid in enumerate(ids):
+            try:
+                deemix.queue(f"https://www.deezer.com/track/{tid}", self.cfg.bitrate)
+                queued.append(tid)
+            except DeemixError as ex:
+                failed.append({"id": tid, "error": str(ex)})
+            except HttpError as ex:
+                # deemix itself didn't answer: the rest would only wait out the same timeout.
+                failed += [{"id": t, "error": f"deemix didn't answer: {ex}"} for t in ids[n:]]
+                break
+        log.info("web", f"deemix queue: {len(queued)} tracks queued, {len(failed)} refused")
+        if deemix.login_failed:
+            # deemix wiped its stored login when its session's failed: put the kept one back now.
+            log.error("web", f"deemix's session didn't log in ({deemix.login_failed}); putting its login back")
+            try:
+                ensure(self.cfg, log=lambda m: log.info("web", m))
+            except LoginError as ex:
+                log.error("web", f"login: {ex}")
+        return {"queued": queued, "failed": failed}
 
     def following(self) -> dict:
         store = Store(self.cfg.db)
@@ -419,7 +483,7 @@ def make_handler(tools: Tools):
                     return self.json(200, tools.deezer_playlist(int(parts[2])))
                 if len(parts) == 3 and parts[:2] == ["spotify", "playlists"]:
                     return self.json(200, tools.spotify_playlist(parts[2]))
-            except PlaylistError as ex:
+            except ApiError as ex:
                 return self.json(ex.status, {"error": str(ex)})
             except SpotifyError as ex:
                 return self.json(400 if "22 letters" in str(ex) else 502, {"error": str(ex)})
@@ -429,7 +493,7 @@ def make_handler(tools: Tools):
 
         def do_POST(self):
             route = urlsplit(self.path).path
-            api = route == "/api/links"
+            api = route.startswith("/api/")
             if self.cross_site():
                 return self.json(403, {"error": "cross-site request refused"}) if api else \
                     self.send(403, page(route, TITLE, "", err="Refused: that request came from another site."))
@@ -437,9 +501,11 @@ def make_handler(tools: Tools):
                 f = self.form()
             except ValueError as ex:
                 return self.json(400, {"error": str(ex)})
+            if route == "/api/deemix/queue":
+                return self.queue_api(f)
             back = _local(str(f.get("back", "/links")))
             try:
-                if api or route == "/links/add":
+                if route in ("/api/links", "/links/add"):
                     link = lib.add(str(f.get("path", "")), str(f.get("category", "")))
                     if api:
                         return self.json(201, link.__dict__)
@@ -461,7 +527,17 @@ def make_handler(tools: Tools):
             except OSError as ex:
                 said = f"the library refused the change: {ex.strerror}"
                 return self.json(500, {"error": said}) if api else self.redirect(_with(back, err=said))
+            if api:
+                return self.json(404, {"error": "no such route"})
             self.send(404, page(route, TITLE, "", err="No such page"))
+
+        def queue_api(self, f: dict):
+            try:
+                return self.json(200, tools.queue_tracks(track_ids(f.get("tracks"), tools.cfg.max_queue)))
+            except ApiError as ex:
+                return self.json(ex.status, {"error": str(ex)})
+            except (DeezerError, HttpError) as ex:
+                return self.json(502, {"error": f"Deezer didn't answer: {ex}"})
 
         def do_DELETE(self):
             if urlsplit(self.path).path != "/api/links":
