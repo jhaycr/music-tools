@@ -16,10 +16,10 @@ from music_tools.web import Tools, make_handler
 
 @pytest.fixture
 def cfg(tmp_path):
-    for p in ("General/Nickel Creek/This Side (2002)/01 - Spit on a Stranger.flac",
-              "Soundtracks/Various Artists/Frozen (2013)/01 - Let It Go.flac",
-              "Kids/Various Artists/Disney Mandarin/01 - Into the Unknown.mp3",
-              "Family/Nickel Creek/This Side (2002)/x.flac"):
+    for p in ("General/Copper Hollow/Far Shore (2002)/01 - Lantern Light.flac",
+              "Soundtracks/Various Artists/Snowdrift (2013)/01 - Thaw.flac",
+              "Kids/Various Artists/Story Songs/01 - Lantern Song.mp3",
+              "Family/Copper Hollow/Far Shore (2002)/x.flac"):
         f = tmp_path / "music" / p
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b"audio")
@@ -40,11 +40,11 @@ class FakeTools(Tools):
         return (True, "deemix's login works; nothing to put back") if self.logged_in else (False, "login is invalid; paste a fresh ARL")
 
     def search(self, name):
-        return ([{"id": 7, "name": "K/DA", "fans": 9, "releases": 3, "favourite": False,
-                  "latest": [{"title": "FIRESTARTER", "type": "ep", "date": "2026-10-22"}],
+        return ([{"id": 7, "name": "Q/ZE", "fans": 9, "releases": 3, "favourite": False,
+                  "latest": [{"title": "AFTERGLOW", "type": "ep", "date": "2026-10-22"}],
                   "mb": {"id": "x", "bio": "virtual group", "common": 3, "linked": True, "wikipedia": ""},
-                  "library": [{"path": "General/K+DA", "albums": 3, "on_deezer": 3}]},
-                 {"id": 8, "name": "KDA Fans", "fans": 1, "releases": 0, "favourite": True, "latest": [], "mb": None,
+                  "library": [{"path": "General/Q+ZE", "albums": 3, "on_deezer": 3}]},
+                 {"id": 8, "name": "QZE Fans", "fans": 1, "releases": 0, "favourite": True, "latest": [], "mb": None,
                   "library": []}], [], "")
 
     def deezer_account(self):
@@ -57,7 +57,7 @@ class FakeTools(Tools):
                 return [{"id": 15, "title": "Glow", "songs": 1}]
 
             def playlist_songs(self, pid):
-                return [{"artist": "RAT BOY", "title": "Who's Ready for Tomorrow"}]
+                return [{"artist": "MOTH KID", "title": "Who's Up for Tonight"}]
         return Account()
 
     def spotify_playlist(self, ref):
@@ -75,7 +75,7 @@ class FakeTools(Tools):
         if ref != "7":
             raise ArtistError("names are not accepted")
         self.favourited.append(ref)
-        return {"id": 7, "name": "K/DA", "already": False}
+        return {"id": 7, "name": "Q/ZE", "already": False}
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ def web(cfg):
 
 def test_every_page_answers_and_the_root_goes_to_links(web):
     assert web("GET", "/")[1]["Location"] == "/links"
-    for p in ("/links", "/links/browse?path=General", "/links/search?q=frozen", "/artists", "/artists?q=kda",
+    for p in ("/links", "/links/browse?path=General", "/links/search?q=snowdrift", "/artists", "/artists?q=qze",
               "/following", "/login"):
         status, _, body = web("GET", p)
         assert status == 200, p
@@ -119,27 +119,27 @@ def test_every_page_answers_and_the_root_goes_to_links(web):
 
 
 def test_add_and_remove_a_link_through_the_forms(web, cfg):
-    status, h, _ = web("POST", "/links/add", {"path": "Soundtracks/Various Artists/Frozen (2013)", "category": "Kids",
+    status, h, _ = web("POST", "/links/add", {"path": "Soundtracks/Various Artists/Snowdrift (2013)", "category": "Kids",
                                               "back": "/links/browse?path=Soundtracks"})
     assert status == 303 and h["Location"].startswith("/links/browse?path=Soundtracks&msg=Added")
     body = web("GET", "/links")[2]
-    assert "Various Artists/Frozen (2013)" in body and "Remove" in body
-    status, h, _ = web("POST", "/links/remove", {"link": "Kids/Various Artists/Frozen (2013)", "back": "/links"})
+    assert "Various Artists/Snowdrift (2013)" in body and "Remove" in body
+    status, h, _ = web("POST", "/links/remove", {"link": "Kids/Various Artists/Snowdrift (2013)", "back": "/links"})
     assert status == 303 and web.tools.links.links() == []
 
 
 def test_a_refused_link_comes_back_with_the_reason(web):
-    _, h, _ = web("POST", "/links/add", {"path": "General/Nickel Creek", "category": "General", "back": "/links"})
+    _, h, _ = web("POST", "/links/add", {"path": "General/Copper Hollow", "category": "General", "back": "/links"})
     assert "err=" in h["Location"] and "already+in+General" in h["Location"]
 
 
 def test_back_never_leaves_the_app(web):
-    _, h, _ = web("POST", "/links/add", {"path": "General/Nickel Creek", "category": "Kids", "back": "https://evil.example/"})
+    _, h, _ = web("POST", "/links/add", {"path": "General/Copper Hollow", "category": "Kids", "back": "https://evil.example/"})
     assert h["Location"].startswith("/?msg=")
 
 
 def test_a_cross_site_post_is_refused(web):
-    status, _, _ = web("POST", "/links/add", {"path": "General/Nickel Creek", "category": "Kids"},
+    status, _, _ = web("POST", "/links/add", {"path": "General/Copper Hollow", "category": "Kids"},
                        headers={"Origin": "https://evil.example"})
     assert status == 403 and web.tools.links.links() == []
     status, _, _ = web("POST", "/artists/favorite", {"ref": "7"}, headers={"Origin": "https://evil.example"})
@@ -147,12 +147,12 @@ def test_a_cross_site_post_is_refused(web):
 
 
 def test_the_links_api(web):
-    status, _, body = web("POST", "/api/links", json_body={"path": "General/Nickel Creek", "category": "Kids"})
-    assert status == 201 and json.loads(body)["path"] == "Kids/Nickel Creek"
-    assert [l["path"] for l in json.loads(web("GET", "/api/links")[2])] == ["Kids/Nickel Creek"]
-    status, _, body = web("POST", "/api/links", json_body={"path": "General/Nickel Creek", "category": "Kids"})
+    status, _, body = web("POST", "/api/links", json_body={"path": "General/Copper Hollow", "category": "Kids"})
+    assert status == 201 and json.loads(body)["path"] == "Kids/Copper Hollow"
+    assert [l["path"] for l in json.loads(web("GET", "/api/links")[2])] == ["Kids/Copper Hollow"]
+    status, _, body = web("POST", "/api/links", json_body={"path": "General/Copper Hollow", "category": "Kids"})
     assert status == 400 and "already a link" in json.loads(body)["error"]
-    assert web("DELETE", "/api/links?" + urllib.parse.urlencode({"link": "Kids/Nickel Creek"}))[0] == 200
+    assert web("DELETE", "/api/links?" + urllib.parse.urlencode({"link": "Kids/Copper Hollow"}))[0] == 200
 
 
 def test_excluded_categories_are_not_offered(web):
@@ -162,22 +162,22 @@ def test_excluded_categories_are_not_offered(web):
 
 
 def test_artist_search_shows_the_evidence_and_favourites(web):
-    body = web("GET", "/artists?q=kda")[2]
-    assert "FIRESTARTER" in body and "virtual group" in body and "General/K+DA" in body
+    body = web("GET", "/artists?q=qze")[2]
+    assert "AFTERGLOW" in body and "virtual group" in body and "General/Q+ZE" in body
     assert body.count(">Favourite</button>") == 1, "the one already a favourite has no button"
-    status, h, _ = web("POST", "/artists/favorite", {"ref": "7", "back": "/artists?q=kda"})
+    status, h, _ = web("POST", "/artists/favorite", {"ref": "7", "back": "/artists?q=qze"})
     assert status == 303 and "is+now+a+favourite" in h["Location"] and web.tools.favourited == ["7"]
-    _, h, _ = web("POST", "/artists/favorite", {"ref": "K/DA", "back": "/artists?q=kda"})
+    _, h, _ = web("POST", "/artists/favorite", {"ref": "Q/ZE", "back": "/artists?q=qze"})
     assert "err=names+are+not+accepted" in h["Location"]
 
 
 def test_following_lists_what_the_store_holds(web, cfg):
     store = Store(cfg.db)
-    store.add_artist(1, "Nickel Creek", "baseline")
-    store.mark({"id": 9, "title": "Celebrants", "type": "album", "date": "2023-03-24"}, 1, "queued")
-    store.mark({"id": 10, "title": "Strangers", "type": "single", "date": "2023-01-24"}, 1, "failed", "NotLoggedIn")
+    store.add_artist(1, "Copper Hollow", "baseline")
+    store.mark({"id": 9, "title": "Gatherers", "type": "album", "date": "2023-03-24"}, 1, "queued")
+    store.mark({"id": 10, "title": "Wanderers", "type": "single", "date": "2023-01-24"}, 1, "failed", "NotLoggedIn")
     body = web("GET", "/following")[2]
-    assert "Nickel Creek" in body and "Celebrants" in body and "NotLoggedIn" in body
+    assert "Copper Hollow" in body and "Gatherers" in body and "NotLoggedIn" in body
 
 
 def test_login_page_and_restore(web):
@@ -200,7 +200,7 @@ def test_the_playlists_api_reads_only_the_accounts_own(web):
     status, _, body = web("GET", "/api/deezer/playlists")
     assert status == 200 and json.loads(body) == [{"id": 15, "title": "Glow", "songs": 1}]
     status, _, body = web("GET", "/api/deezer/playlists/15")
-    assert status == 200 and json.loads(body)["tracks"][0]["title"] == "Who's Ready for Tomorrow"
+    assert status == 200 and json.loads(body)["tracks"][0]["title"] == "Who's Up for Tonight"
     assert web("GET", "/api/deezer/playlists/16")[0] == 404, "not the account's own"
     for bad in ("/api/deezer/playlists/1%2F2", "/api/deezer/playlists/-1", "/api/deezer/playlists/" + "9" * 21,
                 "/api/deezer/other"):

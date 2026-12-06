@@ -55,10 +55,10 @@ class FakeHttp:
             if m == "playlist.getSongs":
                 assert body["PLAYLIST_ID"] == 15
                 return {"error": {}, "results": {"data": [
-                    {"SNG_ID": "3", "SNG_TITLE": "Let You Down", "ART_NAME": "Dawid Podsiadlo", "ALB_TITLE": "Let You Down",
-                     "DURATION": "227", "EXPLICIT_LYRICS": "0", "ISRC": "PL1", "ARTISTS": [{"ART_NAME": "Dawid Podsiadlo"}]},
-                    {"SNG_ID": "4", "SNG_TITLE": "Who's Ready for Tomorrow", "ART_NAME": "RAT BOY", "VERSION": "",
-                     "DURATION": "116", "EXPLICIT_LYRICS": "1", "ARTISTS": [{"ART_NAME": "RAT BOY"}, {"ART_NAME": "IBDY"}]}]}}
+                    {"SNG_ID": "3", "SNG_TITLE": "Paper Boats", "ART_NAME": "Piotr Zielny", "ALB_TITLE": "Paper Boats",
+                     "DURATION": "227", "EXPLICIT_LYRICS": "0", "ISRC": "PL1", "ARTISTS": [{"ART_NAME": "Piotr Zielny"}]},
+                    {"SNG_ID": "4", "SNG_TITLE": "Who's Up for Tonight", "ART_NAME": "MOTH KID", "VERSION": "",
+                     "DURATION": "116", "EXPLICIT_LYRICS": "1", "ARTISTS": [{"ART_NAME": "MOTH KID"}, {"ART_NAME": "QWIL"}]}]}}
             if m == "deezer.pageProfile":
                 return {"error": {}, "results": {"TAB": {"artists": {"data": w.favs}}}}
             if m == "artist.addFavorite":
@@ -68,9 +68,9 @@ class FakeHttp:
             aid = int(url.split("/artist/")[1].split("/")[0])
             return {"data": w.albums.get(aid, [])}
         if url.endswith("/artist/7"):
-            return {"id": 7, "name": "K/DA"}
+            return {"id": 7, "name": "Q/ZE"}
         if "/search/artist" in url:
-            return {"data": [{"id": 7, "name": "K/DA", "nb_fan": 9}, {"id": 8, "name": "KDA Fans", "nb_fan": 1}]}
+            return {"data": [{"id": 7, "name": "Q/ZE", "nb_fan": 9}, {"id": 8, "name": "QZE Fans", "nb_fan": 1}]}
         if url.endswith("/api/loginArl"):
             ok = body["arl"] in w.valid
             self.deemix_session = ok
@@ -256,8 +256,8 @@ def test_a_kept_login_that_no_longer_works_is_not_handed_to_deemix(w):
 # ---- artists: ids, never names
 
 class ArtistsHttp:
-    """Deezer has three "She"; MusicBrainz knows one, with no Deezer link."""
-    MB_SHE = "99e34e68-0320-4c3e-901d-0a307ed504a4"
+    """Deezer has three "Vela"; MusicBrainz knows one, with no Deezer link."""
+    MB_VELA = "0c0ffee0-1234-4abc-8def-0123456789ab"
     MB_LINKED = "11111111-2222-3333-4444-555555555555"
 
     def __init__(self, timeout=30):
@@ -270,37 +270,37 @@ class ArtistsHttp:
         p = params or {}
         self.calls.append(url)
         if url.endswith("/search/artist"):
-            return {"data": [{"id": 1, "name": "She", "nb_fan": 3}, {"id": 2, "name": "She", "nb_fan": 367},
-                             {"id": 3, "name": "SHE", "nb_fan": 7}, {"id": 4, "name": "She & Him", "nb_fan": 9}]}
+            return {"data": [{"id": 1, "name": "Vela", "nb_fan": 3}, {"id": 2, "name": "Vela", "nb_fan": 367},
+                             {"id": 3, "name": "VELA", "nb_fan": 7}, {"id": 4, "name": "Vela & Orin", "nb_fan": 9}]}
         if "/artist/" in url and url.endswith("/albums"):
             aid = int(url.split("/artist/")[1].split("/")[0])
-            return {"data": {1: [rel(10, "Wants a Piece of You", "album", "2017-05-26")],
-                             2: [rel(20, "Chiptek", "album", "2008-01-01"), rel(21, "Atomic", "album", "2009-01-01"),
-                                 rel(22, "Abyss (Deluxe Edition)", "album", "2016-01-01"),
-                                 rel(23, "Salvo", "single", "2025-05-02")],
+            return {"data": {1: [rel(10, "Pieces of Glass", "album", "2017-05-26")],
+                             2: [rel(20, "Bitforge", "album", "2008-01-01"), rel(21, "Quantum", "album", "2009-01-01"),
+                                 rel(22, "Deepwater (Deluxe Edition)", "album", "2016-01-01"),
+                                 rel(23, "Volley", "single", "2025-05-02")],
                              3: [rel(30, "echo", "single", "2026-04-17")]}.get(aid, [])}
         if "api.deezer.com/artist/" in url:
             aid = int(url.rsplit("/", 1)[1])
-            return {"id": aid, "name": {2: "She", 5: "Linked Band"}.get(aid, "Someone"), "nb_fan": 1}
+            return {"id": aid, "name": {2: "Vela", 5: "Linked Band"}.get(aid, "Someone"), "nb_fan": 1}
         if url.endswith("/ws/2/artist"):
             assert headers and "music-tools" in headers["User-Agent"]
-            return {"artists": [{"id": self.MB_SHE, "name": "she"}, {"id": "x", "name": "S.H.E"}]}
+            return {"artists": [{"id": self.MB_VELA, "name": "vela"}, {"id": "x", "name": "V.E.L.A"}]}
         if "/ws/2/artist/" in url:
             mbid = url.rsplit("/", 1)[1]
             if mbid == self.MB_LINKED:
                 return {"name": "Linked Band", "relations": [{"url": {"resource": "https://www.deezer.com/artist/5"}}]}
-            if mbid == self.MB_SHE:
-                return {"name": "she", "disambiguation": "Polish electronic musician based in Sweden", "type": "Person",
-                        "relations": [{"url": {"resource": "https://www.wikidata.org/wiki/Q20038335"}}]}
+            if mbid == self.MB_VELA:
+                return {"name": "vela", "disambiguation": "electronic musician", "type": "Person",
+                        "relations": [{"url": {"resource": "https://www.wikidata.org/wiki/Q999999999"}}]}
             return {}
         if url.endswith("/ws/2/release-group"):
-            return {"release-groups": [{"title": t} for t in ("Chiptek", "Atomic", "Abyss", "Coloris")],
+            return {"release-groups": [{"title": t} for t in ("Bitforge", "Quantum", "Deepwater", "Pixelglow")],
                     "release-group-count": 4}
         if "wikidata.org" in url:
-            return {"entities": {"Q20038335": {"claims": {}, "sitelinks": {"enwiki": {"title": "She (musician)"}}}}}
+            return {"entities": {"Q999999999": {"claims": {}, "sitelinks": {"enwiki": {"title": "Vela (musician)"}}}}}
         if "wikipedia.org" in url:
-            assert url.endswith("She_%28musician%29")
-            return {"extract": "she is a musical project formed in 2003. It makes chiptune. A third sentence."}
+            assert url.endswith("Vela_%28musician%29")
+            return {"extract": "vela is a musical project formed in 2003. It makes chiptune. A third sentence."}
         raise AssertionError(url)
 
 
@@ -313,18 +313,18 @@ def artists_env():
 def test_search_tells_same_named_artists_apart(tmp_path):
     from music_tools.artists import search
     lib = tmp_path / "music"
-    for d in ("General/she/Chiptek (2008)", "General/she/Abyss (2016)", "General/She/Trigger (2025)",
-              "Family/she/Chiptek (2008)"):
+    for d in ("General/vela/Bitforge (2008)", "General/vela/Deepwater (2016)", "General/Vela/Spark (2025)",
+              "Family/vela/Bitforge (2008)"):
         (lib / d).mkdir(parents=True)
     cat, mb, h = artists_env()
-    cands, unmatched = search("She", cat, mb, str(lib), favourites={2}, http=h)
+    cands, unmatched = search("Vela", cat, mb, str(lib), favourites={2}, http=h)
     assert [c["id"] for c in cands] == [1, 2, 3], "exact names only, case aside"
-    she = cands[1]
-    assert she["favourite"] and she["latest"][0]["title"] == "Salvo"
-    assert she["mb"]["id"] == ArtistsHttp.MB_SHE and she["mb"]["common"] == 3 and not she["mb"]["linked"]
-    assert she["mb"]["wikipedia"] == "she is a musical project formed in 2003. It makes chiptune."
-    assert she["library"] == [{"path": "General/she", "albums": 2, "on_deezer": 2}]
-    assert cands[0]["mb"] is None and unmatched == [{"path": "General/She", "albums": 1}], "Family is skipped"
+    vela = cands[1]
+    assert vela["favourite"] and vela["latest"][0]["title"] == "Volley"
+    assert vela["mb"]["id"] == ArtistsHttp.MB_VELA and vela["mb"]["common"] == 3 and not vela["mb"]["linked"]
+    assert vela["mb"]["wikipedia"] == "vela is a musical project formed in 2003. It makes chiptune."
+    assert vela["library"] == [{"path": "General/vela", "albums": 2, "on_deezer": 2}]
+    assert cands[0]["mb"] is None and unmatched == [{"path": "General/Vela", "albums": 1}], "Family is skipped"
 
 
 def test_resolve_takes_ids_and_refuses_names():
@@ -333,19 +333,19 @@ def test_resolve_takes_ids_and_refuses_names():
     assert resolve("https://www.deezer.com/en/artist/2", cat, mb, h)["id"] == 2
     assert resolve("2", cat, mb, h)["id"] == 2
     assert resolve(ArtistsHttp.MB_LINKED, cat, mb, h)["id"] == 5, "MusicBrainz's own Deezer link"
-    assert resolve(f"https://musicbrainz.org/artist/{ArtistsHttp.MB_SHE}", cat, mb, h)["id"] == 2, "by titles"
-    with pytest.raises(ArtistError, match="artist search She"):
-        resolve("She", cat, mb, h)
+    assert resolve(f"https://musicbrainz.org/artist/{ArtistsHttp.MB_VELA}", cat, mb, h)["id"] == 2, "by titles"
+    with pytest.raises(ArtistError, match="artist search Vela"):
+        resolve("Vela", cat, mb, h)
 
 
 # ---- favourites
 
 def test_favorite_adds_once(w):
     from music_tools.follow import add_favorite
-    r = add_favorite(account(w), catalogue(w), {"id": 7, "name": "K/DA"})
-    assert r == {"id": 7, "name": "K/DA", "already": False} and w.favorited == [7]
-    w.favs.append({"ART_ID": "7", "ART_NAME": "K/DA"})
-    assert add_favorite(account(w), catalogue(w), {"id": 7, "name": "K/DA"})["already"]
+    r = add_favorite(account(w), catalogue(w), {"id": 7, "name": "Q/ZE"})
+    assert r == {"id": 7, "name": "Q/ZE", "already": False} and w.favorited == [7]
+    w.favs.append({"ART_ID": "7", "ART_NAME": "Q/ZE"})
+    assert add_favorite(account(w), catalogue(w), {"id": 7, "name": "Q/ZE"})["already"]
 
 
 # ---- failures: loud in the log, and never stopping the other tools
@@ -427,10 +427,10 @@ def test_a_missing_login_does_not_stop_artist_search(cli, w, monkeypatch, capsys
     w.favs = []
     monkeypatch.setattr(FakeHttp, "request", lambda self, m, url, params=None, body=None, headers=None:
                         ArtistsHttp().request(m, url, params, body, headers))
-    assert run("artist", "search", "She") == 0
+    assert run("artist", "search", "Vela") == 0
     out = capsys.readouterr().out
     assert "WARN  artist: deemix's Deezer login is missing: favourites are not marked" in out
-    assert "She  Deezer 2" in out
+    assert "Vela  Deezer 2" in out
 
 
 def test_follow_and_favorite_refuse_cleanly_without_a_login(cli, w, capsys):
@@ -488,13 +488,13 @@ def test_the_accounts_playlists_and_their_songs_in_order(w):
     assert a.playlists() == [{"id": 15, "title": "Glow", "songs": 2}]
     songs = a.playlist_songs(15)
     assert [(x["artist"], x["title"], x["explicit"]) for x in songs] == [
-        ("Dawid Podsiadlo", "Let You Down", False), ("RAT BOY", "Who's Ready for Tomorrow", True)]
-    assert songs[1]["artists"] == ["RAT BOY", "IBDY"] and songs[0]["seconds"] == 227
+        ("Piotr Zielny", "Paper Boats", False), ("MOTH KID", "Who's Up for Tonight", True)]
+    assert songs[1]["artists"] == ["MOTH KID", "QWIL"] and songs[0]["seconds"] == 227
 
 
 EMBED = ('<html><script id="__NEXT_DATA__" type="application/json">' + json.dumps({"props": {"pageProps": {"state": {"data": {
     "entity": {"name": "Evening Drive", "subtitle": "Sam Lee", "trackList": [
-        {"uri": "spotify:track:abc", "title": "I Really Want to Stay at Your House", "subtitle": "Rosa Walton, Hallie Coggins",
+        {"uri": "spotify:track:abc", "title": "I Really Want to Stay Up Late", "subtitle": "Ada Fenwick, Iris Holm",
          "duration": 246000, "isExplicit": False}]}}}}}}) + "</script></html>")
 
 
@@ -507,8 +507,8 @@ def test_a_public_spotify_playlist_from_its_share_link():
             return EMBED
     pl = public_playlist("https://open.spotify.com/playlist/0a1B2c3D4e5F6g7H8i9J0k?si=x&pi=y", Page())
     assert (pl["title"], pl["owner"]) == ("Evening Drive", "Sam Lee")
-    assert pl["tracks"] == [{"title": "I Really Want to Stay at Your House", "artist": "Rosa Walton",
-                             "artists": ["Rosa Walton", "Hallie Coggins"], "seconds": 246, "explicit": False,
+    assert pl["tracks"] == [{"title": "I Really Want to Stay Up Late", "artist": "Ada Fenwick",
+                             "artists": ["Ada Fenwick", "Iris Holm"], "seconds": 246, "explicit": False,
                              "spotify_id": "abc"}]
     for bad in ("../../etc", "short", "0a1B2c3D4e5F6g7H8i9J0k/../x"):
         with pytest.raises(SpotifyError):

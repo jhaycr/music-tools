@@ -26,7 +26,7 @@ class LinkError(Exception):
 
 @dataclass(frozen=True)
 class Link:
-    path: str  # where the link is, relative to the root: Kids/Various Artists/Frozen (2013)
+    path: str  # where the link is, relative to the root: Kids/Various Artists/Snowdrift (2013)
     target: str  # what it points at, relative to the root; "" when it leaves the root
     kind: str  # artist | album | song
     broken: bool
