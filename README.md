@@ -18,7 +18,7 @@ hand have a small web UI as well as commands. Standard library only.
   always named by id, and `artist search` shows the evidence to pick the right
   one.
 - **`links`: one album in two categories.** Put an artist, an album or a song
-  of one library category into another as a link, not a copy: Frozen lives in
+  of one library category into another as a link, not a copy: Snowdrift lives in
   Soundtracks and shows up in Kids too. Every link is listed, hand-made and
   broken ones included, with a Remove button.
 - **`serve`: the web UI.** Links, artist search and favouriting, what is
@@ -103,7 +103,7 @@ music-tools serve [--host H] [--port N]   the web UI for all but the scheduled t
 ```
 
 `docker exec` does not work on a stopped one-shot container; use
-`docker compose run --rm music-tools artist search she`.
+`docker compose run --rm music-tools artist search vela`.
 
 ## When something is wrong
 
@@ -127,7 +127,7 @@ the file, never its contents.
 
 ## Telling artists apart
 
-Many artists share a name: Deezer has at least four called "She". So
+Many artists share a name, and one short name can be four artists on Deezer. So
 music-tools never takes a name for an artist, only an id:
 
 - a **Deezer artist id** (or `deezer.com/artist/...` URL), which is what the
@@ -139,19 +139,19 @@ music-tools never takes a name for an artist, only an id:
 `artist search` shows the evidence for each match:
 
 ```
-$ music-tools artist search she
+$ music-tools artist search vela
 
-She  Deezer 117840782  * a favourite
+Vela  Deezer 100000002  * a favourite
   367 fans, 23 releases
-  latest: Salvo (single, 2025-05-02); Chiptronica (single, 2025-03-10); ...
-  MusicBrainz 99e34e68-0320-4c3e-901d-0a307ed504a4: Polish electronic musician
-    based in Sweden, Person, Sweden, from 1983 (22 release titles in common)
-  Wikipedia: she is a musical project formed in 2003 by ...
-  in your library: General/she (18 of its 30 albums are this artist's)
+  latest: Volley (single, 2025-05-02); Neon Rain (single, 2025-03-10); ...
+  MusicBrainz 0c0ffee0-1234-4abc-8def-0123456789ab: electronic musician,
+    Person, from 1983 (22 release titles in common)
+  Wikipedia: vela is a musical project formed in 2003 by ...
+  in your library: General/vela (18 of its 30 albums are this artist's)
 
-SHE  Deezer 365804512
+VELA  Deezer 300000005
   7 fans, 6 releases
-  latest: Rain All Over Me (single, 2026-08-14); ...
+  latest: Silver Line (single, 2026-08-14); ...
 ```
 
 The library line needs the library mounted read-only at `/music`
@@ -201,8 +201,8 @@ The ARL is never logged or printed.
 ## Links between categories
 
 - **A link sits at the same place in the other category.**
-  `Soundtracks/Various Artists/Frozen (2013)` linked into Kids is
-  `Kids/Various Artists/Frozen (2013)`. An artist link covers every album the
+  `Soundtracks/Various Artists/Snowdrift (2013)` linked into Kids is
+  `Kids/Various Artists/Snowdrift (2013)`. An artist link covers every album the
   artist gets later; a song link makes plain artist and album folders above
   it and links just the file.
 - **Links are relative** (`../../Soundtracks/...`), so they resolve the same

@@ -1,5 +1,5 @@
-"""Telling artists apart: many share a name ("She" is at least four on
-Deezer). An artist is named by an id, never a name:
+"""Telling artists apart: many share a name (one short name can be four
+artists on Deezer). An artist is named by an id, never a name:
 
 - a Deezer artist id (or URL): what the account's favourites actually hold;
 - a MusicBrainz artist id (MBID), as in the library's tags. It is resolved to
